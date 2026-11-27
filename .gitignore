@@ -1,0 +1,24 @@
+# Personal data created by the app: receipt photos, exported CSVs, logs
+inputs/
+data/
+log.txt
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# PyInstaller / nicegui-pack build output
+build/
+dist/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

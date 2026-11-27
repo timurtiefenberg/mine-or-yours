@@ -1,0 +1,5 @@
+nicegui>=3.0
+pywebview
+pandas
+google-genai
+pytest
