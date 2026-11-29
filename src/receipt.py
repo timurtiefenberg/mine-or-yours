@@ -2,10 +2,18 @@
 what each person pays. Nothing in here touches the screen, so it's easy to test."""
 
 import pandas as pd
+from pydantic import BaseModel, Field
 
 ITEM_COLUMNS = ['Quantity', 'Item', 'Cost']  # the columns that come from the receipt
 SHARED = 'Shared'                            # extra column for shared items
 
+class Item(BaseModel):
+    """One item on the receipt. This is also the exact shape the AI model is told
+    to reply in (see receipt_reader.py), and it reads these descriptions."""
+    quantity: int = Field(description='How many were bought. Use 1 for items sold by weight.')
+    name: str = Field(description='The item name as printed on the receipt.')
+    price: float = Field(description='Price for the whole line after any discount, '
+                                     'e.g. 1.50 for 2 milk at 0.75 each. No currency symbol.')
 
 def count_of(quantity):
     """How many separate units a Quantity is, e.g. '5' -> 5.
@@ -17,21 +25,13 @@ def count_of(quantity):
     return int(n) if n >= 1 and n.is_integer() else 1
 
 
-def parse(text, tick_columns):
-    """Turn the AI's 'quantity|item|price' lines into a table with one column
-    per person (plus Shared), given as tick_columns.
+def make_table(items, tick_columns):
+    """Turn the AI's list of Items into a table with one column per person
+    (plus Shared), given as tick_columns.
     Every item starts with nothing assigned to anyone."""
-    rows = []
-    for line in text.strip().splitlines():
-        parts = [p.strip() for p in line.split('|')]
-        if len(parts) != 3:
-            continue  # not an item line (e.g. a blank line or extra chatter)
-        quantity, item, cost = parts
-        try:
-            cost = float(cost.lstrip('£$€'))  # a number, so it can be added up
-        except ValueError:
-            continue  # skips lines like a header or "TOTAL" with no usable price
-        rows.append([quantity, item, cost] + [0] * len(tick_columns))
+    rows = [[item.quantity, item.name.strip(), item.price] + [0] * len(tick_columns)
+            for item in items
+            if item.name.strip()]  # skip any item that came back with no name
     return pd.DataFrame(rows, columns=ITEM_COLUMNS + list(tick_columns))
 
 

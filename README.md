@@ -17,8 +17,8 @@ A desktop app for splitting a grocery receipt. Take a photo of the receipt, and 
 ## How it works
 
 1. The uploaded photo is saved to `inputs/` as `receipt1.jpg`, `receipt2.jpg`, and so on.
-2. The image is sent to Gemini (`gemini-3.5-flash`) with a prompt asking for one `quantity|item|price` line per item.
-3. The reply is parsed into a pandas DataFrame. Lines that don't match the format, such as totals or extra text, are skipped.
+2. The image is sent to Gemini (`gemini-3.5-flash`) using structured output. The reply has to be a JSON list matching the `Item` model in receipt.py (quantity, name, price), so there's no free text to pick apart.
+3. The `google-genai` library turns that JSON into Item objects, which become a pandas DataFrame.
 4. The table is drawn with [NiceGUI](https://nicegui.io). Single items get checkboxes, and items bought more than once get − / + buttons.
 5. Each person's total is that row's cost multiplied by the share of units they took (3 of 5 apples = 3/5 of the price).
 
@@ -81,7 +81,7 @@ export GEMINI_API_KEY="your-key-here"
 ### Run
 
 ```bash
-python MOY.py
+python main.py
 ```
 
 ### Changing the model
@@ -92,16 +92,15 @@ All the AI code is in `receipt_reader.py`. The app uses `gemini-3.5-flash` by de
 MODEL = 'gemini-3.5-flash'
 ```
 
-Any Gemini model that accepts images will work. You can find the available model names in the [Gemini API docs](https://ai.google.dev/gemini-api/docs/models). The instructions sent with the photo are in `PROMPT`, just below it, if you want to change those too.
+Any Gemini model that accepts images will work. You can find the available model names in the [Gemini API docs](https://ai.google.dev/gemini-api/docs/models). The instructions sent with the photo are in `PROMPT`, just below it, if you want to change those too. The shape of the reply is set by `Item` in `receipt.py`, and the model reads its field descriptions as extra instructions.
 
-**Using a model from another provider** (OpenAI, Anthropic, or a local model through Ollama) takes a little more work, because `receipt_reader.py` uses Google's `google-genai` library. Rewrite `extract()` (and `get_client()`) in that file to call your provider's library instead. The rest of the app doesn't depend on the model: as long as `extract()` takes the image path and returns text with one `quantity|item|price` line per item, e.g.
+**Using a model from another provider** (OpenAI, Anthropic, or a local model through Ollama) takes a little more work, because `receipt_reader.py` uses Google's `google-genai` library. Rewrite `extract()` (and `get_client()`) in that file to call your provider's library instead. The rest of the app doesn't depend on the model: as long as `extract()` takes the image path and returns a list of `Item` objects, e.g.
 
+```python
+[Item(quantity=2, name='Milk', price=1.50), Item(quantity=1, name='Bread', price=0.95)]
 ```
-2|Milk|1.50
-1|Bread|0.95
-```
 
-everything else works unchanged. Remember to add your provider's library to `requirements.txt`.
+everything else works unchanged. Most providers have their own structured output option that can use the same `Item` model. Remember to add your provider's library to `requirements.txt`.
 
 **API keys for other providers.** Each provider's library looks for its own environment variable, so set that one instead of `GEMINI_API_KEY`:
 
@@ -153,7 +152,7 @@ NiceGUI includes a packaging command built on PyInstaller:
 
 ```bash
 pip install pyinstaller
-nicegui-pack --onefile --windowed --name "MineOrYours" MOY.py
+nicegui-pack --onefile --windowed --name "MineOrYours" main.py
 ```
 
 The `.exe` is created in `dist/`. It creates `inputs/`, `data/` and `log.txt` next to itself, and needs `GEMINI_API_KEY` set on the computer it runs on.
@@ -179,7 +178,7 @@ python -m pytest
 
 ```
 mineoryours/
-├── main.py              # the window: setup, table, buttons, upload, start-up
+├── MOY.py              # the window: setup, table, buttons, upload, start-up
 ├── receipt_reader.py    # sends the photo to the AI model (change the model here)
 ├── receipt.py           # turns the reply into a table and works out who pays what
 ├── export.py            # saves the results to one CSV per person

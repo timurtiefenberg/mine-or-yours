@@ -10,12 +10,14 @@ from functools import lru_cache
 from google import genai
 from google.genai import types
 
+from receipt import Item
+
 # Which Gemini model reads the receipt. Any Gemini model that accepts images works.
 MODEL = 'gemini-3.5-flash'
 
-PROMPT = ("Extract every line item as quantity|item|price, one per line. Make discounts override actual price."
-          "Write the price as a plain number with no currency symbol, e.g. 2|Milk|1.50. "
-          "Output nothing else.")
+PROMPT = ("Extract every item bought on this receipt. "
+          "If an item has a discount, use the price after the discount. "
+          "Leave out totals, subtotals, VAT, change and payment lines.")
 
 
 @lru_cache(maxsize=1)
@@ -26,8 +28,8 @@ def get_client():
 
 
 def extract(image_path):
-    """Send the receipt photo to Gemini and return its reply as text,
-    e.g. '2|Milk|1.50\\n1|Bread|0.95'."""
+    """Send the receipt photo to Gemini and return its items as a list of
+    Item objects, e.g. [Item(quantity=2, name='Milk', price=1.5)]."""
     print("Processing image...")
     with open(image_path, 'rb') as f:
         image_bytes = f.read()
@@ -40,6 +42,14 @@ def extract(image_path):
             types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
             PROMPT,
         ],
+        # Structured output: Gemini must reply with a JSON list matching Item,
+        # and the library turns it into Item objects, so there's nothing to parse.
+        config={
+            'response_mime_type': 'application/json',
+            'response_schema': list[Item],
+        },
     )
     print("Image done processing.")
-    return response.text
+    if response.parsed is None:
+        raise ValueError("the model's reply wasn't a list of items")
+    return response.parsed

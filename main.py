@@ -19,7 +19,7 @@ import pandas as pd
 from nicegui import app, native, run, ui
 
 from export import export, file_key
-from receipt import ITEM_COLUMNS, SHARED, amounts, count_of, parse
+from receipt import ITEM_COLUMNS, SHARED, amounts, count_of, make_table
 from receipt_reader import extract
 
 
@@ -286,7 +286,7 @@ def table():
         # so they can be split, e.g. 3 for one person and 2 for another.
         for r, row in df.iterrows():
             qty = count_of(row['Quantity'])
-            ui.label(row['Quantity'])
+            ui.label(str(row['Quantity']))
             with ui.column().classes('gap-0'):
                 ui.label(row['Item'])
                 if qty > 1:
@@ -357,7 +357,7 @@ async def handle_upload(e):
     e.sender.disable()
     loading.set_visibility(True)
     try:
-        text = await run.io_bound(extract, path)  # runs the LLM without freezing the page
+        items = await run.io_bound(extract, path)  # runs the LLM without freezing the page
     except Exception as err:
         ui.notify(f'Could not read the receipt: {err}', type='negative')
         return
@@ -366,7 +366,7 @@ async def handle_upload(e):
         loading.set_visibility(False)
         e.sender.enable()
 
-    df = parse(text, tick_columns())
+    df = make_table(items, tick_columns())
     current_receipt = path.name  # saved rows are labelled with this, e.g. 'receipt3.jpg'
     uploaded_at = datetime.now().isoformat(timespec='seconds')
     if df.empty:
